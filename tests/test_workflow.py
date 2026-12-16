@@ -1,5 +1,6 @@
 """Behavioral tests for the compiler and the portable decision interpreter."""
 import copy
+import html
 import itertools
 import json
 import re
@@ -13,7 +14,7 @@ SKILL = ROOT / "skills" / "chat2flow"
 sys.path.insert(0, str(SKILL / "scripts"))
 
 from chat2flow.export import build, render
-from chat2flow.report import report_page
+from chat2flow.report import _json, report_page
 from chat2flow.runner import Invalid, decide, load_json, parse_json, validate_policy
 from chat2flow.workflow import CaseFailure, check, validate_name
 
@@ -35,9 +36,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("run.py", render(self.guide))
 
     def test_spec_example_is_executable(self):
-        doc = (SKILL / "references" / "workflow.md").read_text(encoding="utf-8")
-        example = re.search(r"\x60{3}json\n(.*?)\n\x60{3}", doc, re.S).group(1)
-        check(parse_json(example))
+        for path in (SKILL / "references" / "workflow.md", ROOT / "README.en.md"):
+            with self.subTest(document=path.name):
+                doc = path.read_text(encoding="utf-8")
+                example = re.search(r"\x60{3}json\n(.*?)\n\x60{3}", doc, re.S).group(1)
+                check(parse_json(example))
 
     def test_all_32_repository_states(self):
         plan = self.flow["policy"]
@@ -125,6 +128,24 @@ class WorkflowTest(unittest.TestCase):
         extra = load_json(WATCH / "holdout.json")[:1]
         with self.assertRaisesRegex(Invalid, "重复"):
             check(self.flow, extra + [dict(extra[0], name="renamed")])
+
+    def test_regression_cases_cannot_inflate_pass_count(self):
+        self.flow["cases"].append(dict(self.flow["cases"][0], name="copy"))
+        with self.assertRaisesRegex(Invalid, "重复"):
+            check(self.flow)
+
+    def test_report_redaction_keeps_json_types_and_hides_sensitive_strings(self):
+        data = {"token": False, "n": 41, "password": "private-data", "note": " A < B ",
+                "labels": ["first", "second"], "api_key": "another-private-value"}
+        rendered = _json(data)
+        self.assertNotIn("private-data", rendered)
+        self.assertNotIn("another-private-value", rendered)
+        self.assertNotIn("<", rendered)
+        shown = json.loads(html.unescape(rendered))
+        self.assertIs(shown["token"], False)
+        self.assertEqual(shown["note"], data["note"])
+        self.assertEqual(shown["labels"], data["labels"])
+        self.assertIn("[redacted:", shown["password"])
 
     def test_numeric_spelling_is_not_a_new_scenario(self):
         self.ci["inputs"]["flaky"] = "number"

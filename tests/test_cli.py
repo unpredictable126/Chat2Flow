@@ -108,6 +108,14 @@ class CommandTest(unittest.TestCase):
         self.call(bad, program=script, expected=2)
         self.assertNotIn("demo", self.call("--help", program=tool).stdout)
 
+    def test_isolated_python_can_import_skill_local_modules(self):
+        skill = self.cwd / "isolated skill" / "chat2flow"
+        shutil.copytree(ROOT / "skills" / "chat2flow", skill)
+        result = subprocess.run([sys.executable, "-I", skill / "scripts" / "c2f.py", "--version"],
+                                text=True, encoding="utf-8", capture_output=True, cwd=self.cwd, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Chat2Flow", result.stdout)
+
     def test_cli_rejects_malformed_files_without_stack_trace(self):
         for raw in ["null", "true", "{}", "[]", "not json", '{"format":1}', '{"name":"path"}']:
             with self.subTest(raw=raw):

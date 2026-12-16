@@ -6,7 +6,7 @@ import json
 from html import escape
 from pathlib import Path
 
-from .ingest import clean
+from .ingest import SECRET_FIELD, clean, redact
 from .runner import decide
 from .workflow import SCOPES, canonical, check
 
@@ -24,8 +24,20 @@ def _details(rule, original):
 <blockquote>{text(original['text'])}</blockquote></div></details>"""
 
 
+def _masked(value, sensitive=False):
+    if isinstance(value, dict):
+        return {key: _masked(item, sensitive or bool(SECRET_FIELD.search(key)))
+                for key, item in value.items()}
+    if isinstance(value, list):
+        return [_masked(item, sensitive) for item in value]
+    if isinstance(value, str):
+        return "[redacted:secret]" if sensitive else redact(value)
+    return value
+
+
 def _json(data):
-    return text(json.dumps(data, ensure_ascii=False, indent=2))
+    # Mask before serialization so placeholders cannot break JSON syntax.
+    return escape(json.dumps(_masked(data), ensure_ascii=False, indent=2))
 
 
 def _case(flow, case, label):

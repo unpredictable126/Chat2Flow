@@ -160,6 +160,7 @@ def check(flow, extra=None):
         require(extra is None, "指引型 Skill 没有可自动执行的决策规则")
         return "指引型 Skill 结构检查通过，验收步骤仍需人工执行"
     hits, seen = evaluate(inputs, policy, flow["cases"], "回归用例")
+    require(len(seen) == len(flow["cases"]), "回归用例含有重复输入")
     missing = [str(i + 1) for i in range(len(policy)) if i not in hits]
     require(not missing, "以下分支尚未被回归用例命中：" + ", ".join(missing))
     result = f"回归通过 {len(flow['cases'])} 例，命中 {len(hits)}/{len(policy)} 个分支"

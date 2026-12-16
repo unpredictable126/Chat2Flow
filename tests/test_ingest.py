@@ -32,6 +32,54 @@ class IngestTest(unittest.TestCase):
         self.assertEqual([rec["line"] for rec in result], [1, 6, 7])
         self.assertIn("助手：示例", result[0]["text"])
 
+    def test_inline_code_does_not_hide_next_correction(self):
+        source = "User: A literal\n```foo```\nAssistant: OK\nUser: Keep the original"
+        result = evidence_from(self.fixture(source, "chat.md"))
+        self.assertEqual([rec["line"] for rec in result], [1, 3, 4])
+        self.assertEqual(result[-1]["text"], "Keep the original")
+
+    def test_outer_fence_ignores_inner_fences_and_role_markers(self):
+        source = ("User: ````markdown\n```python\nAssistant: a literal\n```\n"
+                  "User: still a literal\n````\nAssistant: OK\nUser: Real correction")
+        result = evidence_from(self.fixture(source, "chat.md"))
+        self.assertEqual([rec["line"] for rec in result], [1, 7, 8])
+        self.assertIn("User: still a literal", result[0]["text"])
+
+    def test_incomplete_code_block_requires_review(self):
+        with self.assertRaisesRegex(Invalid, "代码块"):
+            evidence_from(self.fixture("User: Example\n~~~python\nUser: ambiguous", "chat.md"))
+
+    def test_invalid_tool_metadata_does_not_drop_the_conversation(self):
+        messages = [{"role": "user", "content": "Inspect output"}]
+        for meta in [None, "other", []]:
+            output = {"metadata": meta, "output": "private", "exit_code": 1}
+            for value in (output, json.dumps(output)):
+                messages.append({"type": "response_item", "payload": {
+                    "type": "function_call_output", "output": value}})
+        messages.append({"role": "user", "content": "Use option B"})
+        rows = evidence_from(self.fixture(messages))
+        self.assertEqual(len(rows), 8)
+        self.assertTrue(all("错误" in row["text"] for row in rows[1:-1]))
+        self.assertEqual(rows[-1]["text"], "Use option B")
+        self.assertNotIn("private", str(rows))
+
+    def test_tool_metadata_object_keeps_precedence(self):
+        rows = evidence_from(self.fixture([
+            {"role": "user", "content": "Inspect"},
+            {"type": "custom_tool_call_output", "output": {
+                "metadata": {"exit_code": 1}, "exit_code": 0}},
+        ]))
+        self.assertIn("错误", rows[-1]["text"])
+
+    def test_interleaved_context_does_not_split_a_mirror_pair(self):
+        file = self.fixture([
+            {"type": "event_msg", "payload": {"type": "user_message", "message": "Fix build"}},
+            {"role": "user", "content": "<environment_context>cwd=/repo</environment_context>"},
+            {"role": "user", "content": "Fix build"},
+        ])
+        self.assertEqual(evidence_from(file),
+                         [{"id": "m1", "line": 3, "role": "user", "text": "Fix build"}])
+
     def test_mirror_skipped_and_tools_minimized(self):
         file = self.fixture([
             {"type": "session_meta", "payload": {"cwd": "private project"}},
@@ -116,6 +164,8 @@ class IngestTest(unittest.TestCase):
 
     def test_examples_trace_to_exact_source(self):
         for folder in (ROOT / "examples").iterdir():
+            if not folder.is_dir():
+                continue
             flow = load_json(folder / "flow.json")
             self.assertEqual(evidence_from(next(folder.glob("conversation.*"))), flow["evidence"])
 

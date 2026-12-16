@@ -53,7 +53,7 @@ def render(flow):
     rows += [f"{i}. {s}" for i, s in enumerate(flow["steps"], 1)]
     if flow["policy"]:
         rows += ["", "## 本地判定", "",
-                 "从此 Skill 目录运行 `python scripts/run.py input.json`。"
+                 "在此 Skill 目录下，macOS 和 Linux 运行 `python3 scripts/run.py input.json`。"
                  "Windows 可直接使用 `.\\scripts\\run.cmd input.json`。"
                  "只把所需字段写入输入文件，字段缺失时先补齐。"
                  "脚本只生成 JSON 预览。遇到非零退出码时报告无法判定，不猜测结果。"]

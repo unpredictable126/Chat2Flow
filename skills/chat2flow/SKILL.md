@@ -10,7 +10,7 @@ description: "把刚才完成的任务、选定的 Codex 对话或带角色的�
 ## 从成功的任务提取草稿
 
 1. 对当前会话，聚焦最近一次已完成且目标明确的任务。把相关用户原话、关键纠正和有必要的助手结果按顺序写成 UTF-8 文本，使用 `用户：` 和 `助手：` 标记。去掉无关内容和凭证，标明截取范围。若用户提供单个 JSONL 或带角色的文本，直接使用该文件。不要遍历聊天历史或把内容另发给模型。
-2. 在目标工作区选一个未占用的私有工作目录，如 `.chat2flow/<name>/`。将下文 `c2f` 替换为 `python "<本 Skill 目录>/scripts/c2f.py"`。Windows PowerShell 优先使用 `& "<本 Skill 目录>\scripts\c2f.cmd"`，它会查找 Codex 自带的 Python。运行 `c2f draft <输入文件> --name <英文短名> -o <目录>/flow.json`。需要 Python 3.10+。
+2. 在目标工作区选一个未占用的私有工作目录，如 `.chat2flow/<name>/`。macOS 和 Linux 将下文 `c2f` 替换为 `python3 "<本 Skill 目录>/scripts/c2f.py"`。Windows PowerShell 优先使用 `& "<本 Skill 目录>\scripts\c2f.cmd"`，它会查找 Codex 自带的 Python。运行 `c2f draft <输入文件> --name <英文短名> -o <目录>/flow.json`。需要 Python 3.10+。
 3. 读 [字段与示例](references/workflow.md)。保留 evidence，逐条读用户原话，合并上下文、拆分一条发言中的多项要求。为每条规则选择 `keep`、`once`、`reject` 或 `review`，依据后来的纠正更新先前的做法。不要让一次性参数、被否决的方案、用户身份或敏感内容进入可导出的字段。对从未明确的边界保留 review，集中询问确实会改变结果的问题。
 4. 亲自填写具体的触发描述、输入、依赖、执行步骤和验收标准。客观且可由字段比较决定的部分，编写 policy 和 cases。含主观判断或需要执行其他工具的任务可以只做指引，明确哪些步骤仍需实际验证。不运行从聊天中找到的命令。
 

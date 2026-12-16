@@ -28,7 +28,7 @@ The demo reads a synthetic repository monitoring conversation, checks its eight 
 | `repo-watch/SKILL.md` | Read the instructions and acceptance criteria a new agent would receive. |
 | `repo-watch/scripts/run.py` | Run a decision locally using the adjacent `policy.json`. |
 
-The demo includes a pre-authored workflow so it works offline. The CLI messages, sample conversations, and review page are currently in Simplified Chinese. The CLI accepts English transcripts and preserves the language of the instructions you supply.
+The demo includes a pre-authored workflow so it works offline. You can write transcripts, rules, and steps in English. The CLI messages, sample conversations, HTML report, fixed headings and guidance in the exported `SKILL.md`, and runner errors are currently in Simplified Chinese.
 
 ## Capture your own workflow
 
@@ -60,7 +60,7 @@ On Windows, replace `python3 c2f.py` with `.\c2f.cmd`. Edit the draft yourself o
 | `reject` | Record an approach the user ruled out. |
 | `review` | Block export until the decision is resolved. |
 
-Use the [worked example](examples/build-review/flow.json) and [field reference in Chinese](skills/chat2flow/references/workflow.md) to fill in inputs, dependencies, steps, and acceptance criteria. A decision workflow also needs an ordered `policy` and expected results in `cases`. The first matching branch wins. End with a fallback branch whose `when` is `{}`.
+The [worked example](examples/build-review/flow.json) and the [authoring guide below](#write-a-decision-workflow) show how to complete a draft. There is also a [field reference in Chinese](skills/chat2flow/references/workflow.md).
 
 The commands below use the **completed example** so you can run them immediately.
 
@@ -73,6 +73,44 @@ python3 dist/build-review/scripts/run.py examples/build-review/new-input.json
 
 The last command prints `{"verdict":"review"}`. On Windows you can use `.\dist\build-review\scripts\run.cmd .\examples\build-review\new-input.json` instead. The `--explain` option shows the matching branch, the rule, and its source line. Export writes to `<output directory>/<skill name>` and refuses to overwrite an existing Skill. Choose a new output directory for the next revision.
 
+## Write a decision workflow
+
+Here is a complete workflow you can save as `triage.json` and check with `python3 c2f.py check triage.json`. For a real task, retain the evidence imported by `draft` and use the corresponding message IDs.
+
+```json
+{
+  "format": "chat2flow/1",
+  "name": "triage",
+  "description": "Flag a build for review based on its flaky test count.",
+  "inputs": {"flaky": "count", "build": "string"},
+  "dependencies": [],
+  "steps": ["Read the test summary.", "Return the decision and build ID."],
+  "acceptance": ["Exactly three flaky tests must trigger review."],
+  "evidence": [
+    {"id":"m1","line":1,"role":"user","text":"Review builds with more than three flaky tests."},
+    {"id":"m2","line":2,"role":"user","text":"Exactly three counts too. Include the build ID."}
+  ],
+  "rules": [
+    {"id":"r1","source":"m1","scope":"reject","text":"Exclude builds with exactly three flaky tests."},
+    {"id":"r2","source":"m2","scope":"keep","text":"Flag three or more and return the build ID."}
+  ],
+  "policy": [
+    {"rule":"r2","when":{"flaky":{"gte":3}},"then":{"review":true,"id":{"$input":"build"}}},
+    {"rule":"r2","when":{},"then":{"review":false,"id":{"$input":"build"}}}
+  ],
+  "cases": [
+    {"name":"At threshold","input":{"flaky":3,"build":"A"},"expect":{"review":true,"id":"A"}},
+    {"name":"Below threshold","input":{"flaky":2,"build":"B"},"expect":{"review":false,"id":"B"}}
+  ]
+}
+```
+
+- **Identity.** Use 1–64 lowercase ASCII letters, digits, and single hyphens between words for `name`. Avoid Windows device names. Write a single-line `description` of up to 1,024 characters without angle brackets.
+- **Instructions.** Give `steps` and `acceptance` at least one single-line string each. List dependencies the same way or use `[]`. Keep each reusable rule on one line and give every rule a unique ID and a user message as its source.
+- **Inputs.** Start each field name with a lowercase ASCII letter and use up to 64 lowercase letters, digits, or underscores. Types are `string`, `integer`, `count` (nonnegative integer), `number`, `boolean`, and `strings` (an array of strings). Input keys and types must match exactly.
+- **Conditions.** Reference a `keep` rule in every branch. All conditions within one `when` must match. Use a literal for equality or one operator per field. Use `eq` or `ne` for equality or inequality, `lt`, `lte`, `gt`, or `gte` for numerical comparisons, `in` for membership in a list, and `contains` for a substring or string array element. The first match wins. Only the last branch has an empty `when`.
+- **Results.** Each `then` is a nonempty object. Return strings, numbers, booleans, or copy an input with `{"$input":"field_name"}`. Give each case a distinct name, input, and complete expected output. Put additional cases in a separate JSON array to use with `--cases`.
+
 ## Examples and limits
 
 | Workflow | What it checks | Coverage |
@@ -81,7 +119,7 @@ The last command prints `{"verdict":"review"}`. On Windows you can use `.\dist\b
 | [Build review](examples/build-review/flow.json) | Incomplete test reports, failure priority, and a threshold correction | 4 regression cases + 3 extra inputs |
 | [Weekly release notes](examples/release-notes/flow.json) | Select PRs by merge time and retain source links | Instructions with manual acceptance criteria |
 
-**Decision workflows** evaluate typed JSON fields and return a JSON object. Built-in tests must exercise every branch. Extra test inputs must be distinct from the built-in inputs and one another. The runner expects a prepared snapshot. Data collection, recording past alerts, and sending messages are outside its scope.
+**Decision workflows** evaluate typed JSON fields and return a JSON object. Built-in tests must exercise every branch. All inputs across the built-in and extra cases must be distinct. The runner expects a prepared snapshot. Data collection, recording past alerts, and sending messages are outside its scope.
 
 **Instruction workflows** cover tasks such as writing a report or using external tools. Leave `policy` and `cases` empty for these. A successful structural check still requires someone to run and evaluate the actual task.
 
@@ -90,7 +128,7 @@ The last command prints `{"verdict":"review"}`. On Windows you can use `.\dist\b
 ## Privacy and verification
 
 - Select only the conversation you need. The CLI does not scan your history, execute commands from the transcript, or install Skills. It omits tool arguments and raw tool output from evidence. Some Codex record formats may omit messages during import, so compare important tasks with the original conversation.
-- Redaction and risk checks use patterns and can miss sensitive content. Drafts, workflows, and review pages can contain private excerpts. Keep them local. Inspect the description, steps, rules, and policy constants before sharing an export. Your host agent handles any text it receives according to its own settings.
+- Redaction and risk checks use patterns. They may miss sensitive content or flag ordinary prose that resembles a credential assignment. Use descriptive field names when referring to a token's status. Drafts, workflows, and review pages can contain private excerpts. Keep them local. Inspect the description, steps, rules, and policy constants before sharing an export. Your host agent handles any text it receives according to its own settings.
 - `--source` compares the parsed evidence with the selected file. It cannot authenticate the author or validate the interpretation. `--cases` checks new inputs against supplied expectations. For a stronger test, set aside user-approved cases before drafting the workflow.
 - This repository ignores the top-level `.chat2flow/`, `dist/`, and default demo directories. Check what Git will track in other projects.
 
