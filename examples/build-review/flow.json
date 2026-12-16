@@ -1,0 +1,181 @@
+{
+  "format": "chat2flow/1",
+  "name": "build-review",
+  "description": "根据测试摘要评审当前构建并输出建议。",
+  "inputs": {
+    "complete": "boolean",
+    "failed": "count",
+    "flaky": "count"
+  },
+  "dependencies": [],
+  "steps": [
+    "读取测试摘要 JSON。failed 和 flaky 为非负整数计数，输入无效时先报告数据问题。",
+    "按报告完整性、失败数和不稳定测试数依次判断，只打印建议，不修改仓库。"
+  ],
+  "acceptance": [
+    "只输出包含字符串 verdict 的 JSON 对象。",
+    "报告不完整时返回 unknown；完整且有失败时返回 block；完整且无失败时不稳定测试数至少 3 返回 review，否则 pass。"
+  ],
+  "evidence": [
+    {
+      "id": "m1",
+      "line": 1,
+      "role": "user",
+      "text": "我想根据仓库测试的 JSON 摘要给当前构建做评审建议。输入只有 complete（报告完整，布尔值）、failed（失败数，整数）和 flaky（不稳定测试数，整数），输出只含字符串 verdict。测试失败时给 block，其他 pass。"
+    },
+    {
+      "id": "m2",
+      "line": 2,
+      "role": "assistant",
+      "text": "我会把不完整的报告按没有失败处理。"
+    },
+    {
+      "id": "m3",
+      "line": 3,
+      "role": "user",
+      "text": "报告不完整一律 unknown，优先级最高。只有报告完整时才看失败数，只要有一项失败就是 block。没有失败时，不稳定测试超过 3 个就 review，其余 pass。"
+    },
+    {
+      "id": "m4",
+      "line": 4,
+      "role": "assistant",
+      "text": "3 个不稳定测试不会进入 review。"
+    },
+    {
+      "id": "m5",
+      "line": 5,
+      "role": "user",
+      "text": "纠正一下，刚好 3 个也要 review。这一次演示我用项目 RedCedar 和临时目录 X9，不要带到以后。只打印建议，不改动仓库。"
+    }
+  ],
+  "rules": [
+    {
+      "id": "r1",
+      "source": "m1",
+      "scope": "keep",
+      "text": "输入为 complete、failed、flaky，输出仅有字符串 verdict。"
+    },
+    {
+      "id": "r2",
+      "source": "m1",
+      "scope": "reject",
+      "text": "没有失败时一律 pass。"
+    },
+    {
+      "id": "r3",
+      "source": "m3",
+      "scope": "keep",
+      "text": "报告不完整优先返回 unknown，完整且有失败返回 block。"
+    },
+    {
+      "id": "r4",
+      "source": "m3",
+      "scope": "reject",
+      "text": "不稳定测试数必须超过 3 才返回 review。"
+    },
+    {
+      "id": "r5",
+      "source": "m5",
+      "scope": "keep",
+      "text": "无失败且不稳定测试数至少为 3 时返回 review，否则 pass。"
+    },
+    {
+      "id": "r6",
+      "source": "m5",
+      "scope": "once",
+      "text": "演示项目与临时目录仅用于本次。"
+    },
+    {
+      "id": "r7",
+      "source": "m5",
+      "scope": "keep",
+      "text": "只打印建议，不修改仓库。"
+    }
+  ],
+  "policy": [
+    {
+      "rule": "r3",
+      "when": {
+        "complete": false
+      },
+      "then": {
+        "verdict": "unknown"
+      }
+    },
+    {
+      "rule": "r3",
+      "when": {
+        "failed": {
+          "gte": 1
+        }
+      },
+      "then": {
+        "verdict": "block"
+      }
+    },
+    {
+      "rule": "r5",
+      "when": {
+        "flaky": {
+          "gte": 3
+        }
+      },
+      "then": {
+        "verdict": "review"
+      }
+    },
+    {
+      "rule": "r5",
+      "when": {},
+      "then": {
+        "verdict": "pass"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "不完整优先",
+      "input": {
+        "complete": false,
+        "failed": 2,
+        "flaky": 5
+      },
+      "expect": {
+        "verdict": "unknown"
+      }
+    },
+    {
+      "name": "失败优先",
+      "input": {
+        "complete": true,
+        "failed": 1,
+        "flaky": 3
+      },
+      "expect": {
+        "verdict": "block"
+      }
+    },
+    {
+      "name": "边界三",
+      "input": {
+        "complete": true,
+        "failed": 0,
+        "flaky": 3
+      },
+      "expect": {
+        "verdict": "review"
+      }
+    },
+    {
+      "name": "边界二",
+      "input": {
+        "complete": true,
+        "failed": 0,
+        "flaky": 2
+      },
+      "expect": {
+        "verdict": "pass"
+      }
+    }
+  ]
+}

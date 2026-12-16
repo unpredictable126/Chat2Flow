@@ -1,0 +1,35 @@
+[
+  {
+    "name": "新输入不完整",
+    "input": {
+      "complete": false,
+      "failed": 0,
+      "flaky": 0
+    },
+    "expect": {
+      "verdict": "unknown"
+    }
+  },
+  {
+    "name": "新输入不稳定",
+    "input": {
+      "complete": true,
+      "failed": 0,
+      "flaky": 8
+    },
+    "expect": {
+      "verdict": "review"
+    }
+  },
+  {
+    "name": "新输入通过",
+    "input": {
+      "complete": true,
+      "failed": 0,
+      "flaky": 0
+    },
+    "expect": {
+      "verdict": "pass"
+    }
+  }
+]

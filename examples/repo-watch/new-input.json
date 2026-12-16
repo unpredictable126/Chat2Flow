@@ -1,0 +1,8 @@
+{
+  "read_ok": true,
+  "new_item": true,
+  "failed": true,
+  "recovered": false,
+  "already_alerted": true,
+  "url": "https://example.org/repo/pull/42"
+}

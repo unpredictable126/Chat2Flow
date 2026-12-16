@@ -1,0 +1,4 @@
+interface:
+  display_name: "Chat2Flow"
+  short_description: "从选定的对话提炼有证据的规则，试跑新输入并生成可复用的 Skill"
+  default_prompt: "用 $chat2flow 把刚才成功的过程做成工作流，标出临时要求和待确认项，用新输入试跑。"

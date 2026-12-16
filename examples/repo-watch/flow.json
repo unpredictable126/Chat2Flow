@@ -1,0 +1,256 @@
+{
+  "format": "chat2flow/1",
+  "name": "repo-watch",
+  "description": "根据仓库动态与主分支检查快照，判断是否需要提醒。用于巡检预览和排查重复告警。",
+  "inputs": {
+    "read_ok": "boolean",
+    "new_item": "boolean",
+    "failed": "boolean",
+    "recovered": "boolean",
+    "already_alerted": "boolean",
+    "url": "string"
+  },
+  "dependencies": [
+    "一份已整理的仓库状态快照，不需要 GitHub 凭据。"
+  ],
+  "steps": [
+    "读取快照。read_ok 表示读取完整；new_item 表示有新开的 Issue 或 PR。",
+    "failed 表示本轮观察到失败，recovered 表示同一检查后来恢复，already_alerted 表示本次未恢复的失败此前已提醒。",
+    "将上述字段和详情链接 url 交给本地判定脚本。保留 unknown、quiet 或 preview 的结果，只展示预览。"
+  ],
+  "acceptance": [
+    "读取不完整时返回 unknown。检查后来恢复且没有新动态时返回 quiet。",
+    "新动态和未提醒的持续失败同时发生时，只预览一条带原始链接的提醒。",
+    "没有消息发送、仓库写入或外部访问。"
+  ],
+  "evidence": [
+    {
+      "id": "m1",
+      "line": 2,
+      "role": "user",
+      "text": "帮我看仓库动态。新开 Issue 或 PR、主分支检查失败都提醒我。没有新动态就别打扰我。"
+    },
+    {
+      "id": "m2",
+      "line": 3,
+      "role": "assistant",
+      "text": "我准备把今天所有失败记录都列出来。"
+    },
+    {
+      "id": "m3",
+      "line": 4,
+      "role": "user",
+      "text": "别按历史失败次数提醒。同一检查如果后来恢复了就不用通知，只看目前仍失败的检查。"
+    },
+    {
+      "id": "m4",
+      "line": 5,
+      "role": "assistant",
+      "text": "读取接口失败时我会按没有新动态处理。"
+    },
+    {
+      "id": "m5",
+      "line": 6,
+      "role": "user",
+      "text": "这样会漏报。读取失败时标为无法确认，不要当成全绿。"
+    },
+    {
+      "id": "m6",
+      "line": 7,
+      "role": "user",
+      "text": "这次演示用 FictionalOrbitDemo，临时忽略第 248 号 PR。"
+    },
+    {
+      "id": "m7",
+      "line": 8,
+      "role": "assistant",
+      "text": "有新 PR 和检查失败同时发生时，需要两条提醒吗？"
+    },
+    {
+      "id": "m8",
+      "line": 9,
+      "role": "user",
+      "text": "合为一条就行。只生成带链接的预览，不要真的发消息。持续失败已经提醒过就别重复发。"
+    }
+  ],
+  "rules": [
+    {
+      "id": "r1",
+      "source": "m1",
+      "scope": "keep",
+      "text": "新开的 Issue 或 PR 需要预览提醒，其他没有新动态且无需告警时保持静默。"
+    },
+    {
+      "id": "r2",
+      "source": "m3",
+      "scope": "keep",
+      "text": "只考虑本轮失败后仍未恢复的检查，已恢复的历史失败不触发提醒。"
+    },
+    {
+      "id": "r3",
+      "source": "m5",
+      "scope": "keep",
+      "text": "读取失败时返回 unknown，不推断仓库正常。"
+    },
+    {
+      "id": "r4",
+      "source": "m6",
+      "scope": "once",
+      "text": "仅这次使用 FictionalOrbitDemo 并跳过第 248 号 PR。"
+    },
+    {
+      "id": "r5",
+      "source": "m8",
+      "scope": "keep",
+      "text": "合并预览并附详情链接，不发送消息。已提醒过的持续失败不再单独提醒。"
+    },
+    {
+      "id": "r6",
+      "source": "m3",
+      "scope": "reject",
+      "text": "按历史失败次数提醒。"
+    }
+  ],
+  "policy": [
+    {
+      "rule": "r3",
+      "when": {
+        "read_ok": false
+      },
+      "then": {
+        "action": "unknown"
+      }
+    },
+    {
+      "rule": "r1",
+      "when": {
+        "new_item": true
+      },
+      "then": {
+        "action": "preview",
+        "url": {
+          "$input": "url"
+        }
+      }
+    },
+    {
+      "rule": "r5",
+      "when": {
+        "failed": true,
+        "already_alerted": true
+      },
+      "then": {
+        "action": "quiet"
+      }
+    },
+    {
+      "rule": "r2",
+      "when": {
+        "failed": true,
+        "recovered": false,
+        "already_alerted": false
+      },
+      "then": {
+        "action": "preview",
+        "url": {
+          "$input": "url"
+        }
+      }
+    },
+    {
+      "rule": "r1",
+      "when": {},
+      "then": {
+        "action": "quiet"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "无法读完整快照",
+      "input": {
+        "read_ok": false,
+        "new_item": false,
+        "failed": false,
+        "recovered": false,
+        "already_alerted": false,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "unknown"
+      }
+    },
+    {
+      "name": "新 Issue 或 PR",
+      "input": {
+        "read_ok": true,
+        "new_item": true,
+        "failed": false,
+        "recovered": false,
+        "already_alerted": false,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "preview",
+        "url": "https://example.org/project/checks"
+      }
+    },
+    {
+      "name": "同一失败已提醒",
+      "input": {
+        "read_ok": true,
+        "new_item": false,
+        "failed": true,
+        "recovered": false,
+        "already_alerted": true,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "quiet"
+      }
+    },
+    {
+      "name": "首次发现未恢复的失败",
+      "input": {
+        "read_ok": true,
+        "new_item": false,
+        "failed": true,
+        "recovered": false,
+        "already_alerted": false,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "preview",
+        "url": "https://example.org/project/checks"
+      }
+    },
+    {
+      "name": "失败后已恢复",
+      "input": {
+        "read_ok": true,
+        "new_item": false,
+        "failed": true,
+        "recovered": true,
+        "already_alerted": false,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "quiet"
+      }
+    },
+    {
+      "name": "无动态",
+      "input": {
+        "read_ok": true,
+        "new_item": false,
+        "failed": false,
+        "recovered": false,
+        "already_alerted": false,
+        "url": "https://example.org/project/checks"
+      },
+      "expect": {
+        "action": "quiet"
+      }
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+[
+  {
+    "name": "有动态但本轮读取中断",
+    "input": {
+      "read_ok": false,
+      "new_item": true,
+      "failed": true,
+      "recovered": false,
+      "already_alerted": false,
+      "url": "https://example.org/another/actions"
+    },
+    "expect": {
+      "action": "unknown"
+    }
+  },
+  {
+    "name": "失败持续且有新 PR，仅预览一次",
+    "input": {
+      "read_ok": true,
+      "new_item": true,
+      "failed": true,
+      "recovered": false,
+      "already_alerted": false,
+      "url": "https://example.org/another/pull/248"
+    },
+    "expect": {
+      "action": "preview",
+      "url": "https://example.org/another/pull/248"
+    }
+  },
+  {
+    "name": "失败已恢复，仍须预览新增的 Issue",
+    "input": {
+      "read_ok": true,
+      "new_item": true,
+      "failed": true,
+      "recovered": true,
+      "already_alerted": false,
+      "url": "https://example.org/new/issues/3"
+    },
+    "expect": {
+      "action": "preview",
+      "url": "https://example.org/new/issues/3"
+    }
+  },
+  {
+    "name": "曾提醒且现已恢复",
+    "input": {
+      "read_ok": true,
+      "new_item": false,
+      "failed": true,
+      "recovered": true,
+      "already_alerted": true,
+      "url": "https://example.org/new/actions"
+    },
+    "expect": {
+      "action": "quiet"
+    }
+  }
+]

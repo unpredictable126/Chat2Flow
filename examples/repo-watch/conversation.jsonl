@@ -1,0 +1,9 @@
+{"type":"session_meta","payload":{"id":"demo-only","cwd":"repo-watch"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"帮我看仓库动态。新开 Issue 或 PR、主分支检查失败都提醒我。没有新动态就别打扰我。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"我准备把今天所有失败记录都列出来。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"别按历史失败次数提醒。同一检查如果后来恢复了就不用通知，只看目前仍失败的检查。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"读取接口失败时我会按没有新动态处理。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"这样会漏报。读取失败时标为无法确认，不要当成全绿。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"这次演示用 FictionalOrbitDemo，临时忽略第 248 号 PR。"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"有新 PR 和检查失败同时发生时，需要两条提醒吗？"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"合为一条就行。只生成带链接的预览，不要真的发消息。持续失败已经提醒过就别重复发。"}]}}

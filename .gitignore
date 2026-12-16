@@ -1,0 +1,14 @@
+# Private conversation exports and build products
+/.chat2flow/
+/chat2flow-demo-*/
+/dist/
+/build/
+/*.jsonl
+/draft.json
+/flow.json
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+.DS_Store
