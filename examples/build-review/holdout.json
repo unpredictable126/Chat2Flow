@@ -31,5 +31,38 @@
     "expect": {
       "verdict": "pass"
     }
+  },
+  {
+    "name": "两项失败，不能放行",
+    "input": {
+      "complete": true,
+      "failed": 2,
+      "flaky": 0
+    },
+    "expect": {
+      "verdict": "block"
+    }
+  },
+  {
+    "name": "多项失败和大量不稳定测试同时出现，失败优先",
+    "input": {
+      "complete": true,
+      "failed": 7,
+      "flaky": 9
+    },
+    "expect": {
+      "verdict": "block"
+    }
+  },
+  {
+    "name": "不完整的报告恰好有三项不稳定测试，仍无法判定",
+    "input": {
+      "complete": false,
+      "failed": 0,
+      "flaky": 3
+    },
+    "expect": {
+      "verdict": "unknown"
+    }
   }
 ]

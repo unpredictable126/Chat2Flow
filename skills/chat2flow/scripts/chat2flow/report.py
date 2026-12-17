@@ -7,8 +7,8 @@ from html import escape
 from pathlib import Path
 
 from .ingest import SECRET_FIELD, clean, redact
-from .runner import decide
-from .workflow import SCOPES, canonical, check
+from .runner import decide, matching_branches
+from .workflow import SCOPES, canonical, check, reviewable
 
 
 def text(item):
@@ -16,11 +16,12 @@ def text(item):
 
 
 def _details(rule, original):
+    label = "本地修改记录" if original.get("revision") else "用户原话"
     return f"""<details class="rule" id="{text(rule['id'])}">
 <summary><code>{text(rule['id'])}</code>
 <span class="pill {rule['scope']}">{SCOPES[rule['scope']]}</span>
 <span>{text(rule['text'])}</span></summary>
-<div class="quote"><small>用户原话 · 第 {original['line']} 行</small>
+<div class="quote"><small>{label} · 第 {original['line']} 行</small>
 <blockquote>{text(original['text'])}</blockquote></div></details>"""
 
 
@@ -43,33 +44,42 @@ def _json(data):
 def _case(flow, case, label):
     branch, result = decide(flow["inputs"], flow["policy"], case["input"])
     rule_id = text(flow["policy"][branch]["rule"])
+    matches = matching_branches(flow["policy"], case["input"])
+    numbers = "、".join(str(m["branch"]) for m in matches)
+    priority = (f'<p class="quote">分支 {numbers} 同时匹配，采用第 {branch+1} 个分支。</p>'
+                if len(matches) > 1 else "")
     return f"""<details class="case"><summary>
 <span class="tick">✓<span class="sr">通过</span></span>
 <span>{text(case['name'])}</span><small>{label}</small><code>{rule_id}</code></summary>
-<div class="case-grid"><div><small>输入</small><pre>{_json(case['input'])}</pre></div>
+{priority}<div class="case-grid"><div><small>输入</small><pre>{_json(case['input'])}</pre></div>
 <div><small>预期输出</small><pre>{_json(case['expect'])}</pre></div>
 <div><small>实际输出</small><pre>{_json(result)}</pre></div></div></details>"""
 
 
-def report_page(flow, extra=None, *, verified=False):
-    check(flow, extra)
+def report_page(flow, extra=None, *, verified=False, baseline=None):
+    check(flow, extra, baseline=baseline)
     style = Path(__file__).with_name("report.css").read_text(encoding="utf-8")
-    evidence = {item["id"]: item for item in flow["evidence"]}
+    evidence = reviewable(flow)
     rules = flow["rules"]
     kept = sum(r["scope"] == "keep" for r in rules)
     count, branches = len(flow["cases"]) + len(extra or []), len(flow["policy"])
     summary = "决策用例通过" if branches else "结构已核对 · 待人工验收"
     source = "与源文件核对一致" if verified else "仅检查了证据引用"
+    if flow.get("amendments"):
+        source += " · 本地修改记录另列，未经原文件核对"
     digest = hashlib.sha256(canonical(flow).encode("utf-8")).hexdigest()[:12]
     rows = "".join(_details(r, evidence[r["source"]]) for r in rules)
     steps = "".join(f"<li>{text(s)}</li>" for s in flow["steps"])
     acceptance = "".join(f"<li>{text(s)}</li>" for s in flow["acceptance"])
     tests = "".join(_case(flow, c, "回归") for c in flow["cases"])
     tests += "".join(_case(flow, c, "外部") for c in (extra or []))
+    tests += "".join(_case(flow, c, "固定") for c in (baseline or {}).get("cases", []))
     metrics = [("复用规则", f"{kept} / {len(rules)}"), ("排除项", str(len(rules) - kept))]
     if branches:
         metrics += [("命中分支", f"{branches} / {branches}"), ("通过用例", str(count))]
         test_note = f"内置回归 {len(flow['cases'])} 例，另有 {len(extra or [])} 个不同输入。展开查看预期与实际结果。"
+        if baseline:
+            test_note += f" 独立重跑了 {len(baseline['cases'])} 个固定预期，未重复计入通过用例数。"
     else:
         metrics += [("执行步骤", str(len(flow["steps"]))), ("人工验收项", str(len(flow["acceptance"])))]
         test_note = "这份 Skill 需要人工验收。这里没有执行原任务。"

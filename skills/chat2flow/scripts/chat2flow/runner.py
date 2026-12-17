@@ -172,6 +172,13 @@ def decide(inputs, policy, data):
     raise Invalid("缺少兜底分支")
 
 
+def matching_branches(policy, data):
+    """Explain precedence after decide has validated the input. Exclude the fallback."""
+    return [{"branch": i + 1, "rule": branch["rule"]}
+            for i, branch in enumerate(policy) if branch["when"]
+            and all(_matches(data[key], spec) for key, spec in branch["when"].items())]
+
+
 def main():
     parser = argparse.ArgumentParser(description="根据本地 JSON 输入生成决策预览，不执行外部操作")
     parser.add_argument("input", type=Path)

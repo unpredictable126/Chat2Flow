@@ -8,18 +8,8 @@ from pathlib import Path
 
 from . import runner
 from .runner import require
+from .storage import as_json, prepare, write_new
 from .workflow import SCOPES, canonical, check, reviewable
-
-
-def as_json(obj):
-    return json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
-
-
-def write_new(path, text):
-    path = Path(path)
-    path.parent.mkdir(exist_ok=True, parents=True)
-    with path.open("x", encoding="utf-8", newline="\n") as stream:
-        stream.write(text)
 
 
 def review(flow):
@@ -27,8 +17,9 @@ def review(flow):
     rows = [f"# {flow['name']} · 规则审核", ""]
     for rule in flow["rules"]:
         source = evidence[rule["source"]]
+        label = "修改记录" if source.get("revision") else "原文"
         rows += [f"## {rule['id']} · {SCOPES[rule['scope']]}",
-                 rule["text"], "", f"来自 {source['id']}，原文第 {source['line']} 行"]
+                 rule["text"], "", f"来自 {source['id']}，{label}第 {source['line']} 行"]
         rows.extend("> " + s for s in source["text"].splitlines())
         rows += [""]
     rows += [f"共 {len(flow['policy'])} 个分支，{len(flow['cases'])} 个自动用例。"]
@@ -65,13 +56,13 @@ def render(flow):
     return "\n".join(rows)
 
 
-def build(flow, parent, extra=None):
+def build(flow, parent, extra=None, *, baseline=None):
     """Validate first. Stage the complete bundle before making it visible."""
-    report = check(flow, extra)
+    report = check(flow, extra, baseline=baseline)
     parent = Path(parent)
     target = parent / flow["name"]
     require(not target.exists() and not target.is_symlink(), f"已存在 {target}，请换一个输出目录")
-    parent.mkdir(parents=True, exist_ok=True)
+    prepare(parent)
     with tempfile.TemporaryDirectory(prefix=".c2f-", dir=parent) as staging:
         folder = Path(staging) / flow["name"]
         write_new(folder / "SKILL.md", render(flow))

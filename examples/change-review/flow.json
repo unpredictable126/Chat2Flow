@@ -1,0 +1,232 @@
+{
+  "format": "chat2flow/1",
+  "name": "change-review",
+  "description": "根据提供的代码变更摘要给出审查建议，供开发者决定后续评审。",
+  "inputs": {
+    "complete": "boolean",
+    "security_risk": "boolean",
+    "breaking": "boolean",
+    "changed_lines": "count",
+    "title": "string"
+  },
+  "dependencies": [],
+  "steps": [
+    "核对摘要是否完整，缺少完整差异时返回无法判断。",
+    "完整时依次判断安全风险、兼容性破坏和变更行数。达到 200 行建议复核。",
+    "只返回建议与原始标题，不修改代码、评论 PR 或合并。"
+  ],
+  "acceptance": [
+    "不完整优先返回 unknown，安全风险返回 block，兼容性破坏或至少 200 行返回 review，其余返回 normal。",
+    "对照用户提供的标题。验证边界、优先级与无外部操作。"
+  ],
+  "evidence": [
+    {
+      "id": "m1",
+      "line": 1,
+      "role": "user",
+      "text": "给代码变更做审查建议。输入包含是否拿到完整差异、是否发现安全风险、是否破坏兼容、变更行数和标题。只输出建议和标题，不修改代码。"
+    },
+    {
+      "id": "m2",
+      "line": 2,
+      "role": "assistant",
+      "text": "我会先按行数决定是否通过。"
+    },
+    {
+      "id": "m3",
+      "line": 3,
+      "role": "user",
+      "text": "先看差异是否完整，不完整就无法判断。完整时安全风险优先阻止合并，兼容性破坏需要人工复核。其余变更超过 200 行需要复核，其他常规审查。"
+    },
+    {
+      "id": "m4",
+      "line": 4,
+      "role": "user",
+      "text": "纠正一下，刚好 200 行也要复核。"
+    },
+    {
+      "id": "m5",
+      "line": 5,
+      "role": "user",
+      "text": "这次演示用虚构项目 MapleWidget，临时排除生成文件。以后按实际提供的变更范围判断。"
+    },
+    {
+      "id": "m6",
+      "line": 6,
+      "role": "user",
+      "text": "建议里保留输入标题，只生成预览，不评论 PR，不执行合并。"
+    }
+  ],
+  "rules": [
+    {
+      "id": "r1",
+      "source": "m1",
+      "scope": "keep",
+      "text": "输入为完整性、安全风险、兼容性破坏、变更行数和标题，只给建议与标题。"
+    },
+    {
+      "id": "r2",
+      "source": "m3",
+      "scope": "keep",
+      "text": "完整性优先，其次安全风险、兼容性破坏和变更规模。"
+    },
+    {
+      "id": "r3",
+      "source": "m3",
+      "scope": "reject",
+      "text": "仅按变更行数决定是否通过。"
+    },
+    {
+      "id": "r4",
+      "source": "m4",
+      "scope": "keep",
+      "text": "变更行数至少 200 时建议复核。"
+    },
+    {
+      "id": "r5",
+      "source": "m5",
+      "scope": "once",
+      "text": "本次演示使用 MapleWidget 并排除生成文件。"
+    },
+    {
+      "id": "r6",
+      "source": "m6",
+      "scope": "keep",
+      "text": "保留输入标题，只预览，不评论 PR 或合并。"
+    }
+  ],
+  "policy": [
+    {
+      "rule": "r2",
+      "when": {
+        "complete": false
+      },
+      "then": {
+        "advice": "unknown",
+        "title": {
+          "$input": "title"
+        }
+      }
+    },
+    {
+      "rule": "r2",
+      "when": {
+        "security_risk": true
+      },
+      "then": {
+        "advice": "block",
+        "title": {
+          "$input": "title"
+        }
+      }
+    },
+    {
+      "rule": "r2",
+      "when": {
+        "breaking": true
+      },
+      "then": {
+        "advice": "review",
+        "title": {
+          "$input": "title"
+        }
+      }
+    },
+    {
+      "rule": "r4",
+      "when": {
+        "changed_lines": {
+          "gte": 200
+        }
+      },
+      "then": {
+        "advice": "review",
+        "title": {
+          "$input": "title"
+        }
+      }
+    },
+    {
+      "rule": "r2",
+      "when": {},
+      "then": {
+        "advice": "normal",
+        "title": {
+          "$input": "title"
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "缺差异优先",
+      "input": {
+        "complete": false,
+        "security_risk": true,
+        "breaking": true,
+        "changed_lines": 10,
+        "title": "摘要"
+      },
+      "expect": {
+        "advice": "unknown",
+        "title": "摘要"
+      }
+    },
+    {
+      "name": "安全优先",
+      "input": {
+        "complete": true,
+        "security_risk": true,
+        "breaking": true,
+        "changed_lines": 200,
+        "title": "安全"
+      },
+      "expect": {
+        "advice": "block",
+        "title": "安全"
+      }
+    },
+    {
+      "name": "兼容性复核",
+      "input": {
+        "complete": true,
+        "security_risk": false,
+        "breaking": true,
+        "changed_lines": 10,
+        "title": "接口"
+      },
+      "expect": {
+        "advice": "review",
+        "title": "接口"
+      }
+    },
+    {
+      "name": "刚好两百行",
+      "input": {
+        "complete": true,
+        "security_risk": false,
+        "breaking": false,
+        "changed_lines": 200,
+        "title": "边界"
+      },
+      "expect": {
+        "advice": "review",
+        "title": "边界"
+      }
+    },
+    {
+      "name": "低于阈值",
+      "input": {
+        "complete": true,
+        "security_risk": false,
+        "breaking": false,
+        "changed_lines": 199,
+        "title": "小改动"
+      },
+      "expect": {
+        "advice": "normal",
+        "title": "小改动"
+      }
+    }
+  ]
+}

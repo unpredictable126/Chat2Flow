@@ -57,6 +57,17 @@ class CommandTest(unittest.TestCase):
         self.call("build", draft, "-o", "failed", expected=2)
         self.assertFalse((self.cwd / "failed").exists())
 
+    def test_demo_examples_keep_the_source_and_reproduce_their_own_report(self):
+        for name in ("build-review", "change-review"):
+            out = self.cwd / name
+            self.call("demo", "--example", name, "-o", out)
+            self.assertTrue((out / "editor.html").is_file())
+            self.call("check", out / "flow.json", "--source", out / "conversation.md",
+                      "--cases", out / "holdout.json")
+            result = self.call("run", out / "flow.json", out / "input.json")
+            standalone = self.call(out / "input.json", program=out / name / "scripts/run.py")
+            self.assertEqual(json.loads(result.stdout), json.loads(standalone.stdout))
+
     def test_export_guide_and_reject_overwrite(self):
         args = ["build", GUIDE / "flow.json", "-o", "out"]
         self.call(*args)

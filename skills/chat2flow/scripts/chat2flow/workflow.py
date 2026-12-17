@@ -52,6 +52,21 @@ def _lint(flow):
                                    "steps", "acceptance", "policy")}
     active["rules"] = [r["text"] for r in flow["rules"] if r["scope"] == "keep"]
     contents = list(_strings(active))
+    # Catch literal copies of excluded instructions in other exported fields.
+    # This deliberately does not attempt to classify paraphrases.
+    reused = {r["source"] for r in flow["rules"] if r["scope"] == "keep"}
+    originals = {e["id"]: e["text"] for e in flow["evidence"]}
+    visible = {" ".join(s.split()).casefold() for s in contents}
+    for rule in flow["rules"]:
+        if rule["scope"] not in ("once", "reject"):
+            continue
+        excluded = [rule["text"]]
+        if rule["source"] not in reused and rule["source"] in originals:
+            excluded.append(originals[rule["source"]])
+        for excluded_text in excluded:
+            fragment = " ".join(excluded_text.split()).casefold()
+            copied = fragment in visible or (len(fragment) >= 8 and any(fragment in s for s in visible))
+            require(not copied, f"导出内容复用了已排除的规则 {rule['id']}，请检查步骤、描述和输出")
     for item in contents:
         require(clean(item) == item.strip() and "[redacted:" not in item.lower(),
                 "将导出的内容含有疑似密钥、脱敏占位符或控制字符，请改为参数")
@@ -64,11 +79,16 @@ def _lint(flow):
 
 def reviewable(flow):
     """Validate the evidence graph even for an unfinished draft."""
-    keys(flow, FIELDS, "flow")
+    fields = FIELDS | {"amendments"} if isinstance(flow, dict) and "amendments" in flow else FIELDS
+    keys(flow, fields, "flow")
     require(flow["format"] == "chat2flow/1", "不支持的工作流版本")
     validate_name(flow["name"])
     for key in ("evidence", "rules", "steps", "dependencies", "acceptance", "policy", "cases"):
         require(isinstance(flow[key], list), f"{key} 必须是数组")
+    require(isinstance(flow["description"], str), "description 需要文本")
+    require(isinstance(flow["inputs"], dict), "inputs 需要对象")
+    for field in ("steps", "dependencies", "acceptance"):
+        require(all(isinstance(item, str) for item in flow[field]), f"{field} 需要文本数组")
     evidence = {}
     for item in flow["evidence"]:
         keys(item, {"id", "line", "role", "text"}, "evidence")
@@ -78,8 +98,18 @@ def reviewable(flow):
         require(item["role"] in ("user", "assistant", "tool"), "未知的证据角色")
         nonempty(item["text"], "evidence.text")
         evidence[item["id"]] = item
+    # Keep local change requests distinct from transcript evidence. --source
+    # checks only the original transcript and never attests these amendments.
+    require(any(e["role"] == "user" for e in evidence.values()), "缺少原会话的用户发言")
+    amendments = flow.get("amendments", [])
+    require(isinstance(amendments, list), "amendments 必须是数组")
+    for n, item in enumerate(amendments, 1):
+        keys(item, {"id", "text"}, "amendment")
+        _identifier(item["id"], "amendment.id")
+        require(item["id"] not in evidence, "修改记录 ID 重复")
+        nonempty(item["text"], "amendment.text")
+        evidence[item["id"]] = {**item, "role": "user", "line": n, "revision": True}
     user_ids = {key for key, item in evidence.items() if item["role"] == "user"}
-    require(user_ids, "缺少用户原话")
     ids, sources = set(), set()
     for rule in flow["rules"]:
         keys(rule, {"id", "source", "scope", "text"}, "rule")
@@ -113,7 +143,6 @@ def validate(flow):
             require(flow[key], f"请填写 {key}")
         for item in flow[key]:
             _single(item, key)
-    require(isinstance(flow["inputs"], dict), "inputs 需要对象")
     if flow["inputs"]:
         validate_inputs(flow["inputs"])
     if flow["policy"]:
@@ -153,9 +182,21 @@ def canonical(data):
     return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def check(flow, extra=None):
+def _decision_inputs(policy, cases):
+    """Count actual condition inputs separately from pass-through fields such as URLs."""
+    fields = {key for branch in policy for key in branch["when"]}
+    return {canonical({k: int(v) if type(v) is float and v.is_integer() else v
+                       for k, v in c["input"].items() if k in fields}) for c in cases}
+
+
+def check(flow, extra=None, *, baseline=None):
     validate(flow)
     inputs, policy = flow["inputs"], flow["policy"]
+    if baseline is not None:
+        require(baseline["name"] == flow["name"] and baseline["inputs"] == inputs and policy,
+                "当前工作流与固定验收的名称、输入或判断类型不一致")
+        _, verified = evaluate(inputs, policy, baseline["cases"], "固定验收")
+        require(len(verified) == len(baseline["cases"]), "固定验收含有重复输入")
     if not policy:
         require(extra is None, "指引型 Skill 没有可自动执行的决策规则")
         return "指引型 Skill 结构检查通过，验收步骤仍需人工执行"
@@ -168,5 +209,8 @@ def check(flow, extra=None):
         _, fresh = evaluate(inputs, policy, extra, "外部用例")
         require(not (fresh & seen), "外部用例与内置输入重复，不能计为新输入")
         require(len(fresh) == len(extra), "外部用例含有重复输入")
-        result += f"。另通过 {len(fresh)} 个不同的新输入"
+        delta = _decision_inputs(policy, extra) - _decision_inputs(policy, flow["cases"])
+        result += f"。另通过 {len(fresh)} 个不同的新输入，新增 {len(delta)} 组判断字段取值"
+    if baseline is not None:
+        result += f"。已重跑 {len(baseline['cases'])} 个固定预期"
     return result

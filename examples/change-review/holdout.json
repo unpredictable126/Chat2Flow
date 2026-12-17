@@ -1,0 +1,30 @@
+[
+  {
+    "name": "安全风险即使很小也阻止",
+    "input": {
+      "complete": true,
+      "security_risk": true,
+      "breaking": false,
+      "changed_lines": 1,
+      "title": "修复权限"
+    },
+    "expect": {
+      "advice": "block",
+      "title": "修复权限"
+    }
+  },
+  {
+    "name": "规模很小但破坏兼容",
+    "input": {
+      "complete": true,
+      "security_risk": false,
+      "breaking": true,
+      "changed_lines": 2,
+      "title": "移除旧参数"
+    },
+    "expect": {
+      "advice": "review",
+      "title": "移除旧参数"
+    }
+  }
+]

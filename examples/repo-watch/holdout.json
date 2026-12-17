@@ -56,5 +56,49 @@
     "expect": {
       "action": "quiet"
     }
+  },
+  {
+    "name": "旧故障已提醒，仍须预览新 PR",
+    "input": {
+      "read_ok": true,
+      "new_item": true,
+      "failed": true,
+      "recovered": false,
+      "already_alerted": true,
+      "url": "https://example.org/repo/pull/42"
+    },
+    "expect": {
+      "action": "preview",
+      "url": "https://example.org/repo/pull/42"
+    }
+  },
+  {
+    "name": "旧故障已恢复且提醒过，仍须预览新 Issue",
+    "input": {
+      "read_ok": true,
+      "new_item": true,
+      "failed": true,
+      "recovered": true,
+      "already_alerted": true,
+      "url": "https://example.org/repo/issues/81"
+    },
+    "expect": {
+      "action": "preview",
+      "url": "https://example.org/repo/issues/81"
+    }
+  },
+  {
+    "name": "读取中断，已提醒的失败也不能算作无事发生",
+    "input": {
+      "read_ok": false,
+      "new_item": false,
+      "failed": true,
+      "recovered": false,
+      "already_alerted": true,
+      "url": "https://example.org/repo/actions/82"
+    },
+    "expect": {
+      "action": "unknown"
+    }
   }
 ]

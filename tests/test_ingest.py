@@ -80,6 +80,71 @@ class IngestTest(unittest.TestCase):
         self.assertEqual(evidence_from(file),
                          [{"id": "m1", "line": 3, "role": "user", "text": "Fix build"}])
 
+    def test_environment_and_correction_in_the_same_content(self):
+        context = "<environment_context>\n<cwd>/synthetic/private</cwd>\n</environment_context>"
+        correction = "只列出尚未恢复的失败。"
+
+        def native(*parts):
+            return {"type": "response_item", "payload": {
+                "type": "message", "role": "user",
+                "content": [{"type": "input_text", "text": part} for part in parts],
+            }}
+
+        cases = [
+            ([native(context), native(correction)], 4, correction),
+            ([native(context, correction)], 3, correction),
+            ([native(context + "\n" + correction)], 3, correction),
+            ([native(correction, context)], 3, correction),
+            ([native("只列出", context, "尚未恢复的失败。")], 3, "只列出\n尚未恢复的失败。"),
+            ([native("<environment_context>\nprivate", "</environment_context>", correction)], 3, correction),
+        ]
+        for messages, correction_line, expected in cases:
+            with self.subTest(messages=messages):
+                path = self.fixture([
+                    native("列出失败"), {"type": "event_msg", "payload": {
+                        "type": "user_message", "message": expected,
+                    }}, *messages,
+                ])
+                flow = draft(path, "mixed-context")
+                self.assertEqual([(m["line"], m["text"]) for m in flow["evidence"]],
+                                 [(1, "列出失败"), (correction_line, expected)])
+                self.assertEqual([rule["text"] for rule in flow["rules"]], ["列出失败", expected])
+
+    def test_agents_wrapper_and_nested_metadata_in_text(self):
+        path = self.fixture([
+            {"role": "user", "content": [
+                {"type": "input_text", "text": "# AGENTS.md instructions\nprivate note"},
+                {"type": "input_text", "text": "Keep this"},
+            ]},
+            {"role": "user", "content": "Before\n# AGENTS.md instructions\nprivate preface\n"
+             "<INSTRUCTIONS>private instructions</INSTRUCTIONS>\n"
+             "<environment_context><system-reminder>private reminder</system-reminder>"
+             "</environment_context>\nAfter"},
+            {"role": "user", "content": "<environment_context/>Inline"},
+        ])
+        self.assertEqual([row["text"] for row in evidence_from(path)],
+                         ["Keep this", "Before\nAfter", "Inline"])
+
+    def test_unclosed_metadata_reports_source_line_without_contents(self):
+        for broken in ["<environment_context>private-data\nCorrection",
+                       "</environment_context>private-data",
+                       "<environment_context\nprivate-data"]:
+            with self.subTest(broken=broken):
+                path = self.fixture([{"role": "user", "content": "First"},
+                                     {"role": "user", "content": broken}])
+                with self.assertRaisesRegex(Invalid, "JSONL 第 2 行.*标签") as raised:
+                    evidence_from(path)
+                self.assertNotIn("private-data", str(raised.exception))
+
+    def test_mirror_comparison_precedes_redaction(self):
+        path = self.fixture([
+            {"type": "event_msg", "payload": {"type": "user_message", "message": "token=first"}},
+            {"role": "user", "content": "<environment_context/>token=second"},
+        ])
+        rows = evidence_from(path)
+        self.assertEqual([row["line"] for row in rows], [1, 2])
+        self.assertEqual([row["text"] for row in rows], ["token=[redacted:secret]"] * 2)
+
     def test_mirror_skipped_and_tools_minimized(self):
         file = self.fixture([
             {"type": "session_meta", "payload": {"cwd": "private project"}},
@@ -140,6 +205,65 @@ class IngestTest(unittest.TestCase):
             {"role": "assistant", "phase": "commentary", "content": "noise"},
         ])
         self.assertEqual([e["text"] for e in evidence_from(file)], ["keep me"])
+
+    def test_claude_code_message_shape_imports_only_visible_conversation(self):
+        records = [
+            {"type": "summary", "summary": "private summary"},
+            {"type": "user", "message": {"role": "user", "content": "First ask"}},
+            {"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": "private thought"},
+                {"type": "tool_use", "name": "private tool", "input": {"value": "private input"}},
+                {"type": "text", "text": "Public reply"},
+            ]}},
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "content": [{"type": "text", "text": "private tool output"}]},
+                {"type": "text", "text": "<system-reminder>private reminder</system-reminder>"},
+                {"type": "text", "text": "Visible correction"},
+            ]}},
+            {"type": "user", "isCompactSummary": True, "message": {"content": "private summary"}},
+            {"type": "user", "isMeta": True, "message": {"content": "private metadata"}},
+            {"type": "user", "isSidechain": True, "message": {"content": "private side chain"}},
+            {"type": "user", "message": {"role": "system", "content": "private system"}},
+            {"type": "user", "toolUseResult": {}, "message": {"content": "private return"}},
+            {"type": "assistant", "message": {"role": "assistant", "content": "Finished"}},
+        ]
+        result = draft(self.fixture(records), "claude-shape")
+        self.assertEqual([(row["line"], row["role"], row["text"]) for row in result["evidence"]],
+                         [(2, "user", "First ask"), (3, "assistant", "Public reply"),
+                          (4, "user", "Visible correction"), (10, "assistant", "Finished")])
+        self.assertEqual([rule["text"] for rule in result["rules"]], ["First ask", "Visible correction"])
+
+    def test_messages_json_and_gemini_shaped_text_use_physical_lines(self):
+        document = r'''{
+  "meta": {"messages": [{"role": "user", "content": "private nested messages"}]},
+  "mess\u0061ges": [
+    {"role":"system", "content":"private instruction"},
+    {"role":"user", "content":"First"},
+    {"type":"gemini",
+     "thoughts":[{"description":"private thought"}],
+     "toolCalls":[{"name":"private tool"}],
+     "content":[{"text":"private thought part","thought":true},{"text":"Reply"}]},
+    {"type":"summary","role":"user","content":"private summary"},
+    {"role":"tool","content":"private tool"},
+    {"type":"info","content":"private info"},
+    {"type":"user","content":[{"functionResponse":{"result":"private tool response"}},
+      {"text":"Keep this correction"}]}
+  ]
+}'''
+        rows = evidence_from(self.fixture(document, "messages.json"))
+        self.assertEqual([(row["line"], row["role"], row["text"]) for row in rows],
+                         [(5, "user", "First"), (6, "assistant", "Reply"),
+                          (13, "user", "Keep this correction")])
+
+    def test_messages_json_rejects_malformed_text_with_source_line(self):
+        source = '{"messages":[\n{"role":"user","content":"First"},\n' \
+                 '{"type":"user","content":[{"text":42}]}]}'
+        with self.assertRaisesRegex(Invalid, "JSON 第 3 行.*text"):
+            evidence_from(self.fixture(source, "session.json"))
+
+    def test_gemini_plain_role_label(self):
+        path = self.fixture("User: First\nGemini: Reply\nUser: Correction", "conversation.txt")
+        self.assertEqual([row["role"] for row in evidence_from(path)], ["user", "assistant", "user"])
 
     def test_limited_redaction(self):
         fake = "sk-" + "X" * 30

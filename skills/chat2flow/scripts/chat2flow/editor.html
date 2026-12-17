@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{policy}}">
+<meta name="referrer" content="no-referrer">
+<title>Chat2Flow · 工作流审核</title>
+<style>{{css}}</style>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" class="icons" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="i-mark" viewBox="0 0 32 32"><path d="M7 6h17a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-9l-7 5v-5H7a4 4 0 0 1-4-4v-8a4 4 0 0 1 4-4Z"/><path d="M9 16h4l4-5h5m-3-3 3 3-3 3"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 0v6h9V3M7 21v-7h10v7"/></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1 1-6ZM13 6l5 5"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 6h5v6l-4 5M15 6h5v6l-4 5"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+</defs></svg>
+<header><div class="wrap bar">
+  <div class="brand"><span class="mark"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>Chat2Flow</div>
+  <span class="mode" id="mode"></span>
+  <div class="actions">
+    <button class="subtle" id="reset">还原</button>
+    <button id="save"><svg aria-hidden="true"><use href="#i-save"/></svg>保存新版本</button>
+    <button id="export" class="primary"><svg aria-hidden="true"><use href="#i-export"/></svg><span>导出 Skill</span></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>此审核卡片需要启用 JavaScript。也可在命令行运行 c2f review 查看原话。</noscript>
+  <section class="heading">
+    <div><div class="title"><h1 id="name"></h1><span id="kind"></span></div>
+      <p id="description"></p></div>
+    <div class="provenance"><span id="source"></span><code id="hash"></code></div>
+  </section>
+  <div class="layout">
+    <section class="workspace" aria-label="工作流">
+      <nav id="tabs" aria-label="编辑视图">
+        <button data-tab="rules" aria-pressed="true">规则审核 <span id="nrules"></span></button>
+        <button data-tab="plan">执行流程</button>
+        <button data-tab="changes">版本对比 <span id="nchanges"></span></button>
+        <button data-tab="tests">验收记录 <span id="ntests"></span></button>
+      </nav>
+      <section id="rules" class="pane">
+        <form id="requestBox">
+          <svg aria-hidden="true"><use href="#i-edit"/></svg>
+          <input id="request" aria-label="用自然语言修改规则" autocomplete="off" placeholder="例如「第三条改为待确认」">
+          <button class="primary" type="submit" id="apply">应用<svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </form>
+        <p id="requestHelp" class="caption">可改规则范围和单个数值阈值。复杂要求会先列为待确认。</p>
+        <div id="filters" aria-label="筛选规则"></div>
+        <div id="cards"></div>
+      </section>
+      <section id="plan" class="pane" hidden>
+        <h2>执行流程</h2><p class="muted">将目标、步骤和验收标准写清楚。每行填写一项。</p>
+        <div id="instructions"></div>
+        <details class="advanced"><summary>输入、判断分支与回归用例 <span>JSON</span></summary>
+          <p>分支从上到下匹配。修改判断条件后，请先对比新旧行为，保留已经确认的预期。</p>
+          <div id="advanced"></div>
+        </details>
+      </section>
+      <section id="changes" class="pane" hidden><h2>版本对比</h2>
+        <p class="muted">以打开页面时的工作流为参照。保存新版本会保留原文件。</p>
+        <div id="diff"></div>
+      </section>
+      <section id="tests" class="pane" hidden><h2>验收记录</h2>
+        <p class="muted" id="testNote"></p><div id="caseList"></div>
+      </section>
+    </section>
+    <aside>
+      <section class="panel validation">
+        <div class="row"><h2>验收状态</h2><span class="tag" id="verdict"></span></div>
+        <div class="metrics">
+          <div><b id="kept">–</b><span>复用规则</span></div>
+          <div><b id="pending">–</b><span>待确认</span></div>
+          <div><b id="passed">–</b><span id="passedLabel">通过用例</span></div>
+        </div>
+        <div id="status" role="status"></div>
+        <button id="overlap" class="link" hidden></button>
+        <div class="pin" id="pin">
+          <span><svg aria-hidden="true"><use href="#i-lock"/></svg><span id="pinStatus">未固定预期</span></span>
+          <button class="link" id="freeze">固定验收</button>
+        </div>
+      </section>
+      <section class="panel" id="trial">
+        <div class="row"><h2 id="trialHeading">试运行</h2><span class="mini" id="trialHint">本地预览</span></div>
+        <label class="control" for="sample">选择输入</label><select id="sample"></select>
+        <label class="control" for="input">输入数据</label><textarea id="input" spellcheck="false" rows="8"></textarea>
+        <button class="run" id="run"><svg aria-hidden="true"><use href="#i-play"/></svg>试运行</button>
+        <div id="preview" aria-live="polite" hidden><div class="row"><h3>判断结果</h3><span id="match"></span></div>
+          <pre id="actual"></pre><p id="why"></p>
+        </div>
+      </section>
+      <section id="manual" class="panel" hidden><h2>手动验收</h2>
+        <p>用新的任务材料执行一次，逐项核对。勾选只用于本页自查，结构通过不代表任务完成。</p>
+        <div id="checklist"></div>
+      </section>
+      <p class="disclosure" id="hint"></p>
+    </aside>
+  </div>
+  <footer><span>Chat2Flow</span>对话与测试数据仅供本地审核。请勿公开此页。</footer>
+</main>
+<div id="notice" role="status" hidden><div><strong id="message"></strong><code id="path"></code></div>
+<button aria-label="关闭提示" id="dismiss">×</button></div>
+<script type="application/json" id="model">{{data}}</script>
+<script>{{script}}</script>
+</body></html>
